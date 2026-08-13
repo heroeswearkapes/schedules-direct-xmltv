@@ -418,12 +418,6 @@ Project source:
 https://github.com/heroeswearkapes/schedules-direct-xmltv
 ```
 
-This project is based on the original `schedules-direct-update-and-serve` project by johnpc:
-
-```text
-https://github.com/johnpc/schedules-direct-update-and-serve
-```
-
 ## Inspiration and Acknowledgements
 
 This project was inspired by the original
