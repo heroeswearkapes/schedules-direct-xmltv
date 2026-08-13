@@ -1,0 +1,22 @@
+services:
+  xmltv:
+    image: heroeswearkapes/schedules-direct-xmltv:latest
+    container_name: schedules-direct-xmltv
+
+    environment:
+      SD_USERNAME: ${SCHEDULES_DIRECT_USERNAME}
+      SD_PASSWORD: ${SCHEDULES_DIRECT_PASSWORD}
+      SD_LINEUPS: ${SD_LINEUPS:-USA-0000001-CUSTOM,USA-DITV505-X,USA-MI21464-X,USA-YOUTUBE-X}
+      SD_FETCH_DAYS: ${SD_FETCH_DAYS:-2}
+      TZ: ${TZ:-America/New_York}
+
+    ports:
+      - "${XMLTV_PORT:-51969}:80"
+
+    volumes:
+      - xmltv_data:/var/www/html
+
+    restart: unless-stopped
+
+volumes:
+  xmltv_data:

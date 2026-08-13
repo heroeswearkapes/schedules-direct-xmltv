@@ -1,0 +1,14 @@
+# Generated Schedules Direct data
+tv_grab_zz_sdjson.conf
+tvxml.xml
+
+# Local build/publish automation
+build_and_push.sh
+build.env
+
+# Local Docker Compose runtime configuration
+.env
+
+# OS/editor junk
+.DS_Store
+Thumbs.db
