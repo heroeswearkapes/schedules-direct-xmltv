@@ -29,7 +29,7 @@ Supports both amd64 and arm64 Docker hosts.
 
   <Category>MediaApp:Other Tools:Utilities</Category>
 
-  <WebUI>http://[IP]:[PORT:51969]/tvxml.xml</WebUI>
+  <WebUI/>
 
   <TemplateURL>https://raw.githubusercontent.com/heroeswearkapes/schedules-direct-xmltv/main/unraid/schedules-direct-xmltv.xml</TemplateURL>
 
