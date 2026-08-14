@@ -1,0 +1,16 @@
+<?xml version="1.0"?>
+<Maintainer>
+
+  <Profile>
+heroeswearkapes maintains Schedules Direct XMLTV, a lightweight multi-architecture Docker service that automatically retrieves television guide data from Schedules Direct, converts it to XMLTV format, refreshes the guide on a schedule, and serves the resulting XMLTV file over HTTP.
+
+The project is designed for Docker and Unraid deployments and can provide XMLTV guide data to applications such as Threadfin, Jellyfin, Plex, Emby, TVHeadend, and other XMLTV-compatible applications.
+
+Schedules Direct XMLTV supports both amd64 and arm64 platforms.
+  </Profile>
+
+  <WebPage>https://github.com/heroeswearkapes/schedules-direct-xmltv</WebPage>
+
+  <Icon>https://raw.githubusercontent.com/heroeswearkapes/schedules-direct-xmltv/main/assets/icon.png</Icon>
+
+</Maintainer>
