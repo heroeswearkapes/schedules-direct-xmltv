@@ -2,10 +2,8 @@
 
 set -euo pipefail
 
-DEFAULT_LINEUPS="USA-0000001-CUSTOM,USA-DITV505-X,USA-MI21464-X,USA-YOUTUBE-X"
-
 SD_FETCH_DAYS="${SD_FETCH_DAYS:-2}"
-SD_LINEUPS="${SD_LINEUPS:-$DEFAULT_LINEUPS}"
+SD_LINEUPS="${SD_LINEUPS:-}"
 
 # ---------------------------------------------------------------------------
 # Validate required configuration
@@ -23,7 +21,14 @@ fi
 
 echo "[INFO] Schedules Direct XMLTV"
 echo "[INFO] Fetch days: ${SD_FETCH_DAYS}"
-echo "[INFO] Lineups: ${SD_LINEUPS}"
+
+if [[ -n "${SD_LINEUPS}" ]]; then
+    echo "[INFO] Lineups: ${SD_LINEUPS}"
+else
+    echo "[INFO] No Schedules Direct lineup configured."
+    echo "[INFO] Starting in setup mode."
+fi
+
 echo
 
 # ---------------------------------------------------------------------------
@@ -39,28 +44,46 @@ password=${SD_PASSWORD}
 mode=lineup
 EOF
 
-IFS=',' read -ra LINEUP_ARRAY <<< "${SD_LINEUPS}"
-
-for lineup in "${LINEUP_ARRAY[@]}"; do
-    lineup="$(echo "$lineup" | xargs)"
-
-    if [[ -n "$lineup" ]]; then
-        echo "[INFO] Adding lineup: ${lineup}"
-        echo "lineup=${lineup}" >> /var/www/html/tv_grab_zz_sdjson.conf
-    fi
-done
-
 # ---------------------------------------------------------------------------
-# Clear stale cache before initial synchronization
+# Add configured lineups
 # ---------------------------------------------------------------------------
 
-rm -f /var/www/html/tv_grab_zz_sdjson.cache
+if [[ -n "${SD_LINEUPS}" ]]; then
+    IFS=',' read -ra LINEUP_ARRAY <<< "${SD_LINEUPS}"
+
+    for lineup in "${LINEUP_ARRAY[@]}"; do
+        lineup="$(echo "$lineup" | xargs)"
+
+        if [[ -n "$lineup" ]]; then
+            echo "[INFO] Adding lineup: ${lineup}"
+            echo "lineup=${lineup}" >> /var/www/html/tv_grab_zz_sdjson.conf
+        fi
+    done
+fi
 
 # ---------------------------------------------------------------------------
 # Initial XMLTV synchronization
 # ---------------------------------------------------------------------------
 
-/fetch_json.sh
+if [[ -n "${SD_LINEUPS}" ]]; then
+    echo "[INFO] Clearing stale cache..."
+    rm -f /var/www/html/tv_grab_zz_sdjson.cache
+
+    echo "[INFO] Starting initial XMLTV synchronization..."
+    /fetch_json.sh
+else
+    echo "[INFO] Initial XMLTV synchronization skipped."
+    echo "[INFO] No lineup is configured yet."
+    echo
+    echo "[INFO] To discover or configure your Schedules Direct lineup, run:"
+    echo
+    echo "docker exec -it <container-name> \\"
+    echo "  tv_grab_zz_sdjson \\"
+    echo "  --configure \\"
+    echo "  --config-file /tmp/sdjson-setup.conf"
+    echo
+    echo "[INFO] After discovering the lineup ID, set SD_LINEUPS and restart the container."
+fi
 
 # ---------------------------------------------------------------------------
 # Configure cron
@@ -68,11 +91,15 @@ rm -f /var/www/html/tv_grab_zz_sdjson.cache
 # Cron runs in a separate environment, so preserve the runtime variables.
 # ---------------------------------------------------------------------------
 
-printenv > /etc/environment
-crontab /etc/cron.d/tvgrab-cron
+if [[ -n "${SD_LINEUPS}" ]]; then
+    printenv > /etc/environment
+    crontab /etc/cron.d/tvgrab-cron
 
-echo "[INFO] Starting cron..."
-service cron start
+    echo "[INFO] Starting cron..."
+    service cron start
+else
+    echo "[INFO] Cron disabled while running in setup mode."
+fi
 
 # ---------------------------------------------------------------------------
 # Start nginx
