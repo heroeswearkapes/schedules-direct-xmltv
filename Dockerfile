@@ -1,7 +1,11 @@
 FROM ubuntu:24.04
 
 ENV DEBIAN_FRONTEND=noninteractive \
-    SD_FETCH_DAYS=2
+    SD_FETCH_DAYS=2 \
+    SD_FETCH_TIMEOUT=1800 \
+    SD_FETCH_RETRIES=3 \
+    SD_FETCH_RETRY_DELAY=60 \
+    SD_FETCH_KILL_AFTER=30
 
 # Install runtime dependencies
 RUN apt-get update && apt-get install -y --no-install-recommends \

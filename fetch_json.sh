@@ -3,6 +3,10 @@
 set -euo pipefail
 
 SD_FETCH_DAYS="${SD_FETCH_DAYS:-2}"
+SD_FETCH_TIMEOUT="${SD_FETCH_TIMEOUT:-1800}"
+SD_FETCH_RETRIES="${SD_FETCH_RETRIES:-3}"
+SD_FETCH_RETRY_DELAY="${SD_FETCH_RETRY_DELAY:-60}"
+SD_FETCH_KILL_AFTER="${SD_FETCH_KILL_AFTER:-30}"
 
 CONFIG_FILE="/var/www/html/tv_grab_zz_sdjson.conf"
 OUTPUT_FILE="/var/www/html/tvxml.xml"
@@ -50,17 +54,62 @@ fi
 
 TEMP_FILE="$(mktemp "${OUTPUT_FILE}.tmp.XXXXXX")"
 
-log SYNC "Downloading guide data to temporary file..."
+# Validate timeout and retry settings
+for variable in SD_FETCH_TIMEOUT SD_FETCH_RETRIES SD_FETCH_KILL_AFTER; do
+    if [[ ! "${!variable}" =~ ^[1-9][0-9]{0,8}$ ]]; then
+        log ERROR "${variable} must be a positive integer."
+        exit 1
+    fi
+done
 
-if /usr/bin/tv_grab_zz_sdjson \
-    --config-file "${CONFIG_FILE}" \
-    --output "${TEMP_FILE}" \
-    --days "${SD_FETCH_DAYS}"; then
+if [[ ! "${SD_FETCH_RETRY_DELAY}" =~ ^(0|[1-9][0-9]{0,8})$ ]]; then
+    log ERROR "SD_FETCH_RETRY_DELAY must be a non-negative integer."
+    exit 1
+fi
 
-    log SYNC "Schedules Direct download completed."
-else
-    FETCH_EXIT_CODE=$?
-    log ERROR "Schedules Direct fetch failed with exit code ${FETCH_EXIT_CODE}."
+FETCH_EXIT_CODE=1
+
+for (( attempt=1; attempt<=SD_FETCH_RETRIES; attempt++ )); do
+    log SYNC "Fetch attempt ${attempt}/${SD_FETCH_RETRIES}."
+    log SYNC "Fetch timeout: ${SD_FETCH_TIMEOUT} seconds."
+
+    # Remove any partial data left by a previous attempt.
+    : > "${TEMP_FILE}"
+
+    if timeout --kill-after="${SD_FETCH_KILL_AFTER}s" \
+        "${SD_FETCH_TIMEOUT}s" \
+        /usr/bin/tv_grab_zz_sdjson \
+        --config-file "${CONFIG_FILE}" \
+        --output "${TEMP_FILE}" \
+        --days "${SD_FETCH_DAYS}"; then
+
+        FETCH_EXIT_CODE=0
+        log SYNC "Schedules Direct download completed."
+        break
+    else
+        FETCH_EXIT_CODE=$?
+
+        case "${FETCH_EXIT_CODE}" in
+            124)
+                log ERROR "Fetch exceeded the configured timeout."
+                ;;
+            137)
+                log ERROR "Fetch was forcibly terminated (SIGKILL)."
+                ;;
+            *)
+                log ERROR "Fetch failed with exit code ${FETCH_EXIT_CODE}."
+                ;;
+        esac
+    fi
+
+    if (( attempt < SD_FETCH_RETRIES )); then
+        log WARN "Retrying in ${SD_FETCH_RETRY_DELAY} seconds..."
+        sleep "${SD_FETCH_RETRY_DELAY}"
+    fi
+done
+
+if (( FETCH_EXIT_CODE != 0 )); then
+    log ERROR "All ${SD_FETCH_RETRIES} fetch attempts failed."
     log ERROR "Existing XMLTV guide has not been modified."
     exit "${FETCH_EXIT_CODE}"
 fi
