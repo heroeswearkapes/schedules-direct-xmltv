@@ -10,6 +10,7 @@ SD_FETCH_KILL_AFTER="${SD_FETCH_KILL_AFTER:-30}"
 
 CONFIG_FILE="/var/www/html/tv_grab_zz_sdjson.conf"
 OUTPUT_FILE="/var/www/html/tvxml.xml"
+LOCK_FILE="/run/lock/schedules-direct-xmltv.lock"
 TEMP_FILE=""
 
 # ---------------------------------------------------------------------------
@@ -35,6 +36,28 @@ cleanup() {
 trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
+
+# ---------------------------------------------------------------------------
+# Acquire exclusive synchronization lock
+# ---------------------------------------------------------------------------
+
+mkdir -p "$(dirname "${LOCK_FILE}")"
+
+exec 9>"${LOCK_FILE}"
+
+if flock -n -E 75 9; then
+    log SYNC "Exclusive synchronization lock acquired."
+else
+    LOCK_EXIT_CODE=$?
+
+    if (( LOCK_EXIT_CODE == 75 )); then
+        log WARN "Another synchronization is already running. Skipping this execution."
+        exit 0
+    fi
+
+    log ERROR "Unable to acquire synchronization lock (exit code ${LOCK_EXIT_CODE})."
+    exit "${LOCK_EXIT_CODE}"
+fi
 
 # ---------------------------------------------------------------------------
 # Validate configuration

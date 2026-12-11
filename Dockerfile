@@ -14,6 +14,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     nginx \
     xmltv-util \
     libxml2-utils \
+    util-linux \
     ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 
