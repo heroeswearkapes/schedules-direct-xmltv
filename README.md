@@ -24,7 +24,15 @@ This is particularly useful for providing Schedules Direct guide data to applica
 - Supports multiple comma-separated lineups
 - Configurable number of guide days to download
 - Configurable timezone
-- Persistent XMLTV data
+- Persistent XMLTV data and Schedules Direct cache
+- Automatic retries for failed or stalled fetches
+- Configurable fetch timeouts and retry attempts
+- XMLTV validation before publication
+- Atomic guide updates
+- Preservation of the last successfully downloaded guide
+- Exclusive synchronization locking
+- Non-blocking initial synchronization
+- Restricted HTTP access to the published XMLTV guide
 - Docker Compose support
 - Unraid Community Applications support
 - Multi-architecture Docker images
@@ -107,6 +115,10 @@ services:
       SD_PASSWORD: ${SCHEDULES_DIRECT_PASSWORD}
       SD_LINEUPS: ${SD_LINEUPS:-}
       SD_FETCH_DAYS: ${SD_FETCH_DAYS:-2}
+      SD_FETCH_TIMEOUT: ${SD_FETCH_TIMEOUT:-1800}
+      SD_FETCH_RETRIES: ${SD_FETCH_RETRIES:-3}
+      SD_FETCH_RETRY_DELAY: ${SD_FETCH_RETRY_DELAY:-60}
+      SD_FETCH_KILL_AFTER: ${SD_FETCH_KILL_AFTER:-30}
       TZ: ${TZ:-America/New_York}
 
     ports:
@@ -403,7 +415,7 @@ You can verify the XMLTV endpoint with:
 A successful response should resemble:
 
     HTTP/1.1 200 OK
-    Content-Type: text/xml
+    Content-Type: application/xml
 
 You can also inspect the beginning of the generated XMLTV file:
 
@@ -420,6 +432,64 @@ For example:
     SD_FETCH_DAYS=7
 
 downloads seven days of guide data.
+
+## Synchronization Reliability
+
+The container supports configurable fetch timeouts and automatic
+retries to recover from temporary Schedules Direct or network failures.
+
+| Environment Variable | Default | Description |
+|---|---:|---|
+| `SD_FETCH_TIMEOUT` | 1800 | Maximum fetch duration per attempt, in seconds |
+| `SD_FETCH_RETRIES` | 3 | Maximum total fetch attempts, including the initial attempt |
+| `SD_FETCH_RETRY_DELAY` | 60 | Delay between attempts, in seconds |
+| `SD_FETCH_KILL_AFTER` | 30 | Grace period before forced termination, in seconds |
+
+All settings are optional.
+
+Timeout, attempts, and termination grace period must be positive
+integers. The retry delay may be zero.
+
+Users with large channel lineups or extended guide downloads may
+increase the fetch timeout if necessary.
+
+### Guide Protection
+
+New guide data is downloaded into a temporary file and checked for:
+
+- Successful grabber execution
+- Non-empty output
+- Well-formed XML
+- At least one channel
+- At least one programme
+
+The existing XMLTV file is replaced atomically only after these
+checks succeed.
+
+Failed downloads or invalid XML do not overwrite the last successfully
+published guide. However, retained guide data can eventually become
+stale if synchronization continues to fail.
+
+Automatic retries apply to failed grabber executions. Invalid XML
+returned by a successful execution is rejected.
+
+### Concurrent Synchronization
+
+An exclusive execution lock prevents initial, scheduled, and manual
+synchronization jobs from overlapping within the same container.
+
+If another synchronization is already running, the duplicate
+execution is skipped.
+
+Do not run multiple containers against the same persistent data volume.
+
+### Cache Management
+
+The Schedules Direct cache is preserved across container restarts.
+
+Cache validation, expiration, and recovery are handled by the upstream
+XMLTV grabber. Preserving the cache avoids unnecessary full downloads
+when restarting the container.
 
 ## Timezone
 
@@ -479,10 +549,19 @@ If `SD_LINEUPS` contains one or more lineup IDs:
 1. Runtime configuration is read from environment variables.
 2. A `tv_grab_zz_sdjson` configuration file is generated.
 3. The configured Schedules Direct lineups are added.
-4. Any stale Schedules Direct cache is removed.
-5. An initial XMLTV synchronization is performed.
-6. Cron is started for scheduled updates.
-7. nginx starts and serves the generated XMLTV data.
+4. The existing Schedules Direct cache is preserved.
+5. Cron is started for scheduled updates.
+6. Initial XMLTV synchronization is launched in the background.
+7. nginx starts without waiting for synchronization to complete.
+8. Validated guide data is published atomically after a successful fetch.
+
+If an existing guide is available, nginx can serve it while the initial
+synchronization runs.
+
+If no guide exists, the XMLTV endpoint returns HTTP 404 until the first
+successful synchronization.
+
+A failed initial synchronization does not stop nginx or cron.
 
 The initial synchronization and scheduled synchronization both use:
 
@@ -510,8 +589,13 @@ View logs with:
 
 Typical output resembles:
 
+    [SYNC] Exclusive synchronization lock acquired.
     [SYNC] Starting Schedules Direct data fetch...
     [SYNC] Fetching 2 day(s) of guide data...
+    [SYNC] Fetch attempt 1/3.
+    [SYNC] Fetch timeout: 1800 seconds.
+    [SYNC] Schedules Direct download completed.
+    [SYNC] XMLTV validation successful.
     [SYNC] Completed Schedules Direct data fetch.
     [SYNC] XMLTV output: /var/www/html/tvxml.xml
 
@@ -525,7 +609,12 @@ mounted at:
 
     /var/www/html
 
-This stores the generated XMLTV data and Schedules Direct configuration outside the container's writable layer.
+This stores the generated XMLTV data, Schedules Direct configuration,
+and cache outside the container's writable layer.
+
+Existing volume mappings remain compatible. No data migration is required.
+
+Only the published XMLTV guide is accessible through nginx.
 
 The primary generated file is:
 
@@ -739,7 +828,7 @@ Run:
 A working endpoint should return:
 
     HTTP/1.1 200 OK
-    Content-Type: text/xml
+    Content-Type: application/xml
 
 You can also inspect the generated XML:
 
@@ -818,6 +907,41 @@ Then inspect recent synchronization logs:
 
 The container normally refreshes the guide once per day at midnight according to the configured `TZ`.
 
+### Synchronization fails or times out
+
+Inspect the container logs:
+
+    docker logs --tail 200 schedules-direct-xmltv
+
+The container automatically retries unsuccessful fetches using the
+configured timeout and retry settings.
+
+If all attempts fail, the last successfully published guide is retained.
+
+To manually trigger synchronization:
+
+    docker exec schedules-direct-xmltv /fetch_json.sh
+
+For Unraid:
+
+    docker exec Schedules-Direct-XMLTV /fetch_json.sh
+
+Manual synchronization respects the same execution lock as scheduled
+and initial synchronization.
+
+If a synchronization is already running, the manual request is skipped.
+
+For larger lineups, consider increasing `SD_FETCH_TIMEOUT`.
+
+### XMLTV endpoint returns HTTP 404 after startup
+
+Initial synchronization runs in the background.
+
+On a new installation, the XMLTV endpoint will return HTTP 404 until
+the first successful guide download.
+
+Check the container logs for synchronization progress or errors.
+
 ### Timezone or refresh time is incorrect
 
 Verify:
@@ -880,6 +1004,26 @@ The `.env.example` file contains placeholders only and is safe to commit.
 
 For Unraid, the Schedules Direct password field is masked in the Community Applications template.
 
+### HTTP Access Restrictions
+
+nginx serves only the published XMLTV endpoint:
+
+    /tvxml.xml
+
+Configuration files, cache files, temporary downloads, and other
+paths are not accessible through HTTP.
+
+The Schedules Direct configuration file is restricted to root-only
+access. Scheduled synchronization receives only the environment
+settings required for fetching guide data.
+
+The XMLTV endpoint itself does not require authentication.
+Keep the service on a trusted network and avoid exposing it directly
+to the public internet.
+
+Docker administrators can still inspect runtime environment variables
+and persistent container data.
+
 ## Source
 
 Project source:
@@ -898,7 +1042,11 @@ Schedules Direct XMLTV is a separate implementation created to provide a maintai
 
 This project uses `tv_grab_zz_sdjson` from the XMLTV utilities to retrieve guide data from Schedules Direct.
 
-Community feedback and issue reports help improve the setup experience and documentation for new users.
+Community feedback, bug reports, and testing help improve the
+reliability, setup experience, and documentation of this project.
+
+See [CONTRIBUTORS.md](CONTRIBUTORS.md) for community contributor
+recognition.
 
 ## Disclaimer
 
