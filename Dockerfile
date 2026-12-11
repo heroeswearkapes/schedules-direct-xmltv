@@ -9,6 +9,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     cron \
     nginx \
     xmltv-util \
+    libxml2-utils \
     ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 
