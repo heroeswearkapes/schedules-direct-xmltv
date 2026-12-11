@@ -60,6 +60,19 @@ else
 fi
 
 # ---------------------------------------------------------------------------
+# Remove abandoned temporary files from previous synchronizations
+# ---------------------------------------------------------------------------
+
+# The exclusive lock is held, so no other synchronization in this
+# container can be actively writing these temporary files.
+for stale_file in "${OUTPUT_FILE}".tmp.*; do
+    if [[ -f "${stale_file}" && ! -L "${stale_file}" ]]; then
+        log WARN "Removing abandoned temporary XMLTV file: ${stale_file}"
+        rm -f -- "${stale_file}"
+    fi
+done
+
+# ---------------------------------------------------------------------------
 # Validate configuration
 # ---------------------------------------------------------------------------
 
