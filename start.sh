@@ -66,8 +66,8 @@ fi
 # ---------------------------------------------------------------------------
 
 if [[ -n "${SD_LINEUPS}" ]]; then
-    echo "[INFO] Clearing stale cache..."
-    rm -f /var/www/html/tv_grab_zz_sdjson.cache
+    echo "[INFO] Preserving Schedules Direct cache."
+    echo "[INFO] Cache validation and expiration are managed by the XMLTV grabber."
 
     echo "[INFO] Starting initial XMLTV synchronization..."
     /fetch_json.sh
