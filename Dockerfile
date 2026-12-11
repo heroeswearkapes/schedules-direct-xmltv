@@ -11,6 +11,7 @@ ENV DEBIAN_FRONTEND=noninteractive \
 RUN apt-get update && apt-get install -y --no-install-recommends \
     bash \
     cron \
+    tzdata \
     nginx \
     xmltv-util \
     libxml2-utils \
@@ -29,9 +30,9 @@ RUN touch /var/log/cron.log \
     && chmod 0666 /var/log/cron.log
 
 # Install scheduled Schedules Direct refresh job
-COPY tvgrab-cron /etc/cron.d/tvgrab-cron
+COPY tvgrab-cron /etc/tvgrab-cron
 
-RUN chmod 0644 /etc/cron.d/tvgrab-cron
+RUN chmod 0644 /etc/tvgrab-cron
 
 # Install runtime scripts
 COPY start.sh /start.sh

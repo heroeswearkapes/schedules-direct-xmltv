@@ -32,6 +32,27 @@ fi
 echo
 
 # ---------------------------------------------------------------------------
+# Configure system timezone
+# ---------------------------------------------------------------------------
+
+if [[ -n "${TZ:-}" ]]; then
+    if [[ "${TZ}" == /* || "${TZ}" == *..* || ! -f "/usr/share/zoneinfo/${TZ}" ]]; then
+        echo "[ERROR] Invalid timezone: ${TZ}"
+        exit 1
+    fi
+
+    if ! cmp -s "/usr/share/zoneinfo/${TZ}" /etc/localtime; then
+        ln -snf "/usr/share/zoneinfo/${TZ}" /etc/localtime
+    fi
+
+    printf '%s\n' "${TZ}" > /etc/timezone
+
+    echo "[INFO] System timezone configured: ${TZ}"
+else
+    echo "[INFO] Using existing system timezone."
+fi
+
+# ---------------------------------------------------------------------------
 # Create Schedules Direct configuration
 # ---------------------------------------------------------------------------
 
@@ -107,7 +128,7 @@ SD_FETCH_KILL_AFTER=${SD_FETCH_KILL_AFTER:-30}
 EOF
     )
     chmod 0600 /etc/environment
-    crontab /etc/cron.d/tvgrab-cron
+    crontab /etc/tvgrab-cron
 
     echo "[INFO] Starting cron..."
     service cron start
