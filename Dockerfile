@@ -18,6 +18,11 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 
+# Install restricted nginx configuration
+RUN rm -f /etc/nginx/sites-enabled/default
+
+COPY nginx.conf /etc/nginx/conf.d/schedules-direct-xmltv.conf
+
 # Create cron log
 RUN touch /var/log/cron.log \
     && chmod 0666 /var/log/cron.log

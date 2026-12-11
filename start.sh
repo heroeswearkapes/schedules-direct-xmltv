@@ -35,6 +35,10 @@ echo
 # Create Schedules Direct configuration
 # ---------------------------------------------------------------------------
 
+# Restrict access before writing credentials.
+touch /var/www/html/tv_grab_zz_sdjson.conf
+chmod 0600 /var/www/html/tv_grab_zz_sdjson.conf
+
 cat > /var/www/html/tv_grab_zz_sdjson.conf <<EOF
 cache=/var/www/html/tv_grab_zz_sdjson.cache
 channel-id-format=default
@@ -92,7 +96,18 @@ fi
 # ---------------------------------------------------------------------------
 
 if [[ -n "${SD_LINEUPS}" ]]; then
-    printenv > /etc/environment
+    # Export only the settings required by scheduled synchronization.
+    (
+        umask 077
+        cat > /etc/environment <<EOF
+SD_FETCH_DAYS=${SD_FETCH_DAYS}
+SD_FETCH_TIMEOUT=${SD_FETCH_TIMEOUT:-1800}
+SD_FETCH_RETRIES=${SD_FETCH_RETRIES:-3}
+SD_FETCH_RETRY_DELAY=${SD_FETCH_RETRY_DELAY:-60}
+SD_FETCH_KILL_AFTER=${SD_FETCH_KILL_AFTER:-30}
+EOF
+    )
+    chmod 0600 /etc/environment
     crontab /etc/cron.d/tvgrab-cron
 
     echo "[INFO] Starting cron..."
