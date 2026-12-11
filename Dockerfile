@@ -15,6 +15,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     xmltv-util \
     libxml2-utils \
     util-linux \
+    tini \
     ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 
@@ -46,4 +47,4 @@ EXPOSE 80
 # Persistent XMLTV/config data
 VOLUME ["/var/www/html"]
 
-ENTRYPOINT ["/start.sh"]
+ENTRYPOINT ["/usr/bin/tini", "-g", "--", "/start.sh"]

@@ -73,8 +73,7 @@ if [[ -n "${SD_LINEUPS}" ]]; then
     echo "[INFO] Preserving Schedules Direct cache."
     echo "[INFO] Cache validation and expiration are managed by the XMLTV grabber."
 
-    echo "[INFO] Starting initial XMLTV synchronization..."
-    /fetch_json.sh
+    echo "[INFO] Initial XMLTV synchronization will run in the background."
 else
     echo "[INFO] Initial XMLTV synchronization skipped."
     echo "[INFO] No lineup is configured yet."
@@ -114,6 +113,25 @@ EOF
     service cron start
 else
     echo "[INFO] Cron disabled while running in setup mode."
+fi
+
+# ---------------------------------------------------------------------------
+# Launch initial XMLTV synchronization
+# ---------------------------------------------------------------------------
+
+if [[ -n "${SD_LINEUPS}" ]]; then
+    echo "[INFO] Launching background XMLTV synchronization..."
+
+    (
+        if /fetch_json.sh; then
+            echo "[INFO] Initial synchronization finished."
+        else
+            FETCH_EXIT_CODE=$?
+            echo "[WARN] Initial synchronization failed (exit code ${FETCH_EXIT_CODE})."
+            echo "[WARN] Existing XMLTV guide will remain available if present."
+            echo "[WARN] The next scheduled synchronization will retry."
+        fi
+    ) &
 fi
 
 # ---------------------------------------------------------------------------
