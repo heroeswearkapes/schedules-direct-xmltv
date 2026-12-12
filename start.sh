@@ -32,8 +32,33 @@ fi
 echo
 
 # ---------------------------------------------------------------------------
+# Configure system timezone
+# ---------------------------------------------------------------------------
+
+if [[ -n "${TZ:-}" ]]; then
+    if [[ "${TZ}" == /* || "${TZ}" == *..* || ! -f "/usr/share/zoneinfo/${TZ}" ]]; then
+        echo "[ERROR] Invalid timezone: ${TZ}"
+        exit 1
+    fi
+
+    if ! cmp -s "/usr/share/zoneinfo/${TZ}" /etc/localtime; then
+        ln -snf "/usr/share/zoneinfo/${TZ}" /etc/localtime
+    fi
+
+    printf '%s\n' "${TZ}" > /etc/timezone
+
+    echo "[INFO] System timezone configured: ${TZ}"
+else
+    echo "[INFO] Using existing system timezone."
+fi
+
+# ---------------------------------------------------------------------------
 # Create Schedules Direct configuration
 # ---------------------------------------------------------------------------
+
+# Restrict access before writing credentials.
+touch /var/www/html/tv_grab_zz_sdjson.conf
+chmod 0600 /var/www/html/tv_grab_zz_sdjson.conf
 
 cat > /var/www/html/tv_grab_zz_sdjson.conf <<EOF
 cache=/var/www/html/tv_grab_zz_sdjson.cache
@@ -66,11 +91,10 @@ fi
 # ---------------------------------------------------------------------------
 
 if [[ -n "${SD_LINEUPS}" ]]; then
-    echo "[INFO] Clearing stale cache..."
-    rm -f /var/www/html/tv_grab_zz_sdjson.cache
+    echo "[INFO] Preserving Schedules Direct cache."
+    echo "[INFO] Cache validation and expiration are managed by the XMLTV grabber."
 
-    echo "[INFO] Starting initial XMLTV synchronization..."
-    /fetch_json.sh
+    echo "[INFO] Initial XMLTV synchronization will run in the background."
 else
     echo "[INFO] Initial XMLTV synchronization skipped."
     echo "[INFO] No lineup is configured yet."
@@ -92,13 +116,43 @@ fi
 # ---------------------------------------------------------------------------
 
 if [[ -n "${SD_LINEUPS}" ]]; then
-    printenv > /etc/environment
-    crontab /etc/cron.d/tvgrab-cron
+    # Export only the settings required by scheduled synchronization.
+    (
+        umask 077
+        cat > /etc/environment <<EOF
+SD_FETCH_DAYS=${SD_FETCH_DAYS}
+SD_FETCH_TIMEOUT=${SD_FETCH_TIMEOUT:-1800}
+SD_FETCH_RETRIES=${SD_FETCH_RETRIES:-3}
+SD_FETCH_RETRY_DELAY=${SD_FETCH_RETRY_DELAY:-60}
+SD_FETCH_KILL_AFTER=${SD_FETCH_KILL_AFTER:-30}
+EOF
+    )
+    chmod 0600 /etc/environment
+    crontab /etc/tvgrab-cron
 
     echo "[INFO] Starting cron..."
     service cron start
 else
     echo "[INFO] Cron disabled while running in setup mode."
+fi
+
+# ---------------------------------------------------------------------------
+# Launch initial XMLTV synchronization
+# ---------------------------------------------------------------------------
+
+if [[ -n "${SD_LINEUPS}" ]]; then
+    echo "[INFO] Launching background XMLTV synchronization..."
+
+    (
+        if /fetch_json.sh; then
+            echo "[INFO] Initial synchronization finished."
+        else
+            FETCH_EXIT_CODE=$?
+            echo "[WARN] Initial synchronization failed (exit code ${FETCH_EXIT_CODE})."
+            echo "[WARN] Existing XMLTV guide will remain available if present."
+            echo "[WARN] The next scheduled synchronization will retry."
+        fi
+    ) &
 fi
 
 # ---------------------------------------------------------------------------
